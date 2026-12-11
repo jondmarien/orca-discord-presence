@@ -2,6 +2,12 @@
 
 All notable changes to this plugin. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Fixed
+
+- Presence no longer fails on every update when a text field is under Discord's 2-character minimum, such as Orca's `~` home workspace at Workspace or Full detail. A too-short details line falls back to "Working in Orca", and a too-short state line is left out.
+
 ## [1.2.1] - 2026-11-26
 
 ### Highlights

@@ -388,3 +388,22 @@ test('taskTitle and outcome never leak into Discord activity or agent summary', 
   expect(JSON.stringify(activity)).not.toContain('failure')
   expect(JSON.stringify(summary)).not.toContain('Confidential task')
 })
+
+test('a workspace name under two characters falls back instead of breaking Discord', () => {
+  // Discord rejects details/state shorter than 2 chars; `~` is Orca's home workspace name.
+  const activity = buildActivity(
+    { ...SNAPSHOT, displayName: '~', branch: undefined },
+    settingsWith({ detailLevel: 'full', showBranch: true }),
+    NOW_MS
+  )
+  expect(activity?.details).toBe('Working in Orca')
+})
+
+test('a state under two characters is omitted', () => {
+  const activity = buildActivity(
+    SNAPSHOT,
+    settingsWith({ detailLevel: 'full', showAgentState: false, showMachine: true, machineLabel: 'x' }),
+    NOW_MS
+  )
+  expect(activity?.state).toBeUndefined()
+})
