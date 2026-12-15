@@ -1743,6 +1743,8 @@ function summarizeClients(input) {
 
 // src/presence/activity.ts
 var DISCORD_TEXT_MAX = 128;
+var DISCORD_TEXT_MIN = 2;
+var GENERIC_DETAILS = "Working in Orca";
 var DISCORD_ASSET_SUFFIX = "-v2";
 var SMALL_STATE_KEYS = new Set(["working", "blocked", "waiting", "completed", "idle"]);
 function localAssetName(key) {
@@ -1759,6 +1761,9 @@ var AGENT_STATE_LABELS = {
   idle: { label: "idle", asset: "idle" }
 };
 function clamp(text) {
+  if (text.length < DISCORD_TEXT_MIN) {
+    return;
+  }
   return text.length > DISCORD_TEXT_MAX ? `${text.slice(0, DISCORD_TEXT_MAX - 1)}…` : text;
 }
 function agentVisual(state) {
@@ -1767,7 +1772,7 @@ function agentVisual(state) {
 }
 function buildDetails(snapshot, settings) {
   if (settings.detailLevel === "generic") {
-    return "Working in Orca";
+    return GENERIC_DETAILS;
   }
   const project = settings.showProject && snapshot.projectName ? snapshot.projectName.trim() : "";
   const workspace = snapshot.displayName?.trim() || "";
@@ -1816,7 +1821,7 @@ function buildActivity(snapshot, settings, nowMs) {
   }
   const small = agentVisual(snapshot.agentState);
   const activity = {
-    details: clamp(buildDetails(snapshot, settings)),
+    details: clamp(buildDetails(snapshot, settings)) ?? GENERIC_DETAILS,
     assets: {
       large_image: `orca${DISCORD_ASSET_SUFFIX}`,
       large_text: "Orca",
@@ -1824,9 +1829,9 @@ function buildActivity(snapshot, settings, nowMs) {
       small_text: small.label
     }
   };
-  const state = buildState(snapshot, settings);
+  const state = clamp(buildState(snapshot, settings));
   if (state) {
-    activity.state = clamp(state);
+    activity.state = state;
   }
   const startMs = elapsedStartMs(snapshot, settings);
   if (settings.showElapsed && typeof startMs === "number") {

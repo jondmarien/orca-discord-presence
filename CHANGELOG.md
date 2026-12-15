@@ -11,6 +11,8 @@ All notable changes to this plugin. The format follows [Keep a Changelog](https:
 ### Fixed
 
 - Bound `deactivate()` to 1.5 seconds and swallow `unavailable` host rejections during shutdown so a stalled Discord or crashed Orca main process cannot leave the worker stuck.
+- Guarded host event handlers so `unavailable` rejections during an Orca main-process crash are logged instead of surfacing as unhandled rejections.
+- Presence no longer fails on every update when a text field is under Discord's 2-character minimum, such as Orca's `~` home workspace at Workspace or Full detail. A too-short details line falls back to "Working in Orca", and a too-short state line is left out.
 
 ## [1.2.1] - 2026-11-26
 

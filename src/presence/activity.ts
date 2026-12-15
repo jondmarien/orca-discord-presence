@@ -20,6 +20,14 @@ import type { PresenceSettings } from './settings'
 const DISCORD_TEXT_MAX = 128
 
 /**
+ * Discord rejects the whole SET_ACTIVITY when details/state is shorter than this.
+ */
+const DISCORD_TEXT_MIN = 2
+
+/** `details` at generic level, and the fallback for a too-short name. */
+const GENERIC_DETAILS = 'Working in Orca'
+
+/**
  * Workspace snapshot fed into {@link buildActivity}.
  *
  * Fields are optional because `workspace.readContext` and agent events
@@ -139,7 +147,12 @@ const AGENT_STATE_LABELS = {
 /**
  * Truncate to Discord's 128-character text limit, appending an ellipsis.
  */
-function clamp(text: string): string {
+function clamp(text: string): string | undefined {
+  // Why: a one-char workspace name (Orca's home workspace is `~`) made Discord
+  // reject every update with "details length must be at least 2 characters".
+  if (text.length < DISCORD_TEXT_MIN) {
+    return undefined
+  }
   return text.length > DISCORD_TEXT_MAX ? `${text.slice(0, DISCORD_TEXT_MAX - 1)}…` : text
 }
 
@@ -161,7 +174,7 @@ function agentVisual(state: string | undefined) {
  */
 function buildDetails(snapshot: PresenceSnapshot, settings: PresenceSettings): string {
   if (settings.detailLevel === 'generic') {
-    return 'Working in Orca'
+    return GENERIC_DETAILS
   }
   const project = settings.showProject && snapshot.projectName ? snapshot.projectName.trim() : ''
   const workspace = snapshot.displayName?.trim() || ''
@@ -253,7 +266,7 @@ export function buildActivity(
   }
   const small = agentVisual(snapshot.agentState)
   const activity: DiscordActivity = {
-    details: clamp(buildDetails(snapshot, settings)),
+    details: clamp(buildDetails(snapshot, settings)) ?? GENERIC_DETAILS,
     assets: {
       large_image: `orca${DISCORD_ASSET_SUFFIX}`,
       large_text: 'Orca',
@@ -261,9 +274,9 @@ export function buildActivity(
       small_text: small.label
     }
   }
-  const state = buildState(snapshot, settings)
+  const state = clamp(buildState(snapshot, settings))
   if (state) {
-    activity.state = clamp(state)
+    activity.state = state
   }
   const startMs = elapsedStartMs(snapshot, settings)
   if (settings.showElapsed && typeof startMs === 'number') {
