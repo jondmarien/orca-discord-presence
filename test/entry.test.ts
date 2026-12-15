@@ -58,6 +58,7 @@ test('manifest identity is jondmarien.discord-presence on manifest v2', () => {
         title: string
         icon?: string | { path: string; viewBox?: string; mode?: 'stroke' | 'fill' }
         entry: string
+        whenHidden?: string
       }>
       commands: Array<{ id: string; title: string }>
       events: Array<{ on: string }>
@@ -67,7 +68,7 @@ test('manifest identity is jondmarien.discord-presence on manifest v2', () => {
   expect('publisher' in manifest).toBe(false)
   expect(manifest.manifestVersion).toBe(2)
   expect(manifest.execution).toBe('trusted-worker')
-  expect(manifest.engines.orca).toBe('>=1.4.278')
+  expect(manifest.engines.orca).toBe('>=1.4.310')
   expect(manifest.license).toBe('MIT')
   expect(manifest.name).toBe('Rich Presence for Discord')
   expect(manifest.id).toBe('discord-presence')
@@ -96,6 +97,7 @@ test('manifest identity is jondmarien.discord-presence on manifest v2', () => {
   expect(panel.id).toBe('presence')
   expect(panel.title).toBe('Rich Presence')
   expect(panel.entry).toBe('panel/index.html')
+  expect(panel.whenHidden).toBe('keep')
   expect(typeof panel.icon).toBe('object')
   const icon = panel.icon as { path: string; viewBox?: string; mode?: 'stroke' | 'fill' }
   expect(icon.path.startsWith('M')).toBe(true)

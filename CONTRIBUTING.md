@@ -10,7 +10,7 @@ Thanks for helping. Bug reports, fixes and ideas are all welcome.
 
 ## Setup
 
-You need [Bun](https://bun.sh) and, for a manual check, the Orca desktop app (`>=1.4.278`) with Discord desktop running.
+You need [Bun](https://bun.sh) and, for a manual check, the Orca desktop app (`>=1.4.310`) with Discord desktop running.
 
 ```bash
 bun install

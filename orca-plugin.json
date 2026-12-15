@@ -31,7 +31,7 @@
   "homepage": "https://github.com/jondmarien/orca-discord-presence",
   "license": "MIT",
   "engines": {
-    "orca": ">=1.4.278"
+    "orca": ">=1.4.310"
   },
   "pluginApi": 1,
   "main": "dist/main.js",
@@ -45,7 +45,8 @@
           "viewBox": "0 0 24 24",
           "mode": "stroke"
         },
-        "entry": "panel/index.html"
+        "entry": "panel/index.html",
+        "whenHidden": "keep"
       }
     ],
     "commands": [

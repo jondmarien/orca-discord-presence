@@ -11,7 +11,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)](tsconfig.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-`jondmarien.discord-presence` · Orca `>=1.4.278` · not affiliated with Discord
+`jondmarien.discord-presence` · Orca `>=1.4.310` · not affiliated with Discord
 
 </div>
 
@@ -23,7 +23,7 @@ Browser Discord has no IPC socket. Presence needs the desktop client (Discord, V
 
 ## Install
 
-Orca `>=1.4.278`. Enable **Settings → Plugins → Plugin system** first.
+Orca `>=1.4.310`. Enable **Settings → Plugins → Plugin system** first.
 
 - From the directory: <https://orca.dev/plugins/jondmarien/orca-discord-presence>
 - From Git: `orca plugin install https://github.com/jondmarien/orca-discord-presence.git#<tag>`

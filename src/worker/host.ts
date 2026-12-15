@@ -55,11 +55,11 @@ export type WorkspaceContext = {
 }
 
 /**
- * Host object Orca injects into `activate`. Aligned with Orca 1.4.278
+ * Host object Orca injects into `activate`. Aligned with Orca 1.4.310
  * `OrcaWorkerApi` (`orca/worker`) while staying standalone for CI typechecks.
  */
 export type OrcaHost = {
-  /** Host API version when supplied by Orca (`{ major: 1, minor: 10 }` on 1.4.278). */
+  /** Host API version when supplied by Orca (`{ major: 1, minor: 10 }` on 1.4.310). */
   readonly api?: { readonly major: number; readonly minor: number }
   /** Write a line to the plugin log (also used by **Show Status**). */
   log: (message: string) => void
