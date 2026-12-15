@@ -2,7 +2,12 @@
 
 All notable changes to this plugin. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.3.0] - 2026-12-14
+
+### Highlights
+
+- Support for **Orca 1.4.310**: the panel keeps its state while hidden and the worker shuts down within Orca's 2-second limit, even when Discord stalls or Orca's main process crashes.
+- Presence no longer fails on one-character workspace names such as Orca's `~` home workspace at Workspace or Full detail.
 
 ### Changed
 

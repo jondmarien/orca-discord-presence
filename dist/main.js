@@ -2395,7 +2395,7 @@ function createLogRing(capacity = PANEL_LOG_RING_SIZE) {
 }
 
 // src/version.ts
-var PLUGIN_VERSION = "1.2.1";
+var PLUGIN_VERSION = "1.3.0";
 
 // src/worker/host.ts
 function toSettingsValue(value) {
