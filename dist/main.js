@@ -3515,7 +3515,7 @@ async function createSettingsRuntime({
             if (!settingsEqual(next, settings)) {
               await onExternalChange(next);
             }
-          })();
+          })().catch(() => {});
         }, debounceMs);
       });
       disposer.add(subscription);
@@ -3525,10 +3525,31 @@ async function createSettingsRuntime({
 
 // src/main.ts
 var HEARTBEAT_MS = 90000;
+var DEACTIVATE_BUDGET_MS = 1500;
 var activeWorker = null;
+function settleWithin(work, ms) {
+  return new Promise((resolve) => {
+    let settled = false;
+    let timer;
+    const finish = () => {
+      if (settled)
+        return;
+      settled = true;
+      if (timer !== undefined)
+        clearTimeout(timer);
+      resolve();
+    };
+    timer = setTimeout(finish, ms);
+    timer.unref();
+    work.then(finish, finish);
+  });
+}
 async function activate(orca, deps = {}) {
   const disposer = createDisposer();
-  const worker = { stop: async () => disposer.disposeAll() };
+  const worker = {
+    stop: async () => disposer.disposeAll(),
+    budgetMs: deps.shutdownBudgetMs ?? DEACTIVATE_BUDGET_MS
+  };
   activeWorker = worker;
   const settingsRuntime = await createSettingsRuntime({ orca, disposer });
   if (disposer.isDisposed())
@@ -3639,14 +3660,19 @@ async function activate(orca, deps = {}) {
   disposer.setInterval(() => {
     binding.redetect().then(() => refresh(undefined, { force: true }));
   }, HEARTBEAT_MS);
-  binding.redetect(true).then(() => refresh(undefined, { startup: true })).then(() => panelRpc.publish("immediate"));
+  binding.redetect(true).then(() => refresh(undefined, { startup: true })).then(() => panelRpc.publish("immediate")).catch((error) => diagnostics.line("warn", "startup_failed", {
+    reason: error instanceof Error ? error.message : String(error)
+  }));
 }
 async function deactivate() {
   const worker = activeWorker;
   activeWorker = null;
-  await worker?.stop();
+  if (!worker)
+    return;
+  await settleWithin(worker.stop(), worker.budgetMs);
 }
 export {
+  DEACTIVATE_BUDGET_MS,
   deactivate,
   activate as default,
   formatStatusTransmitting,

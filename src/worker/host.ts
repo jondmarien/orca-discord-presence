@@ -108,6 +108,8 @@ export type OrcaHost = {
 export type ActivateDeps = {
   detect?: typeof detectDiscordClients
   createClient?: typeof createDiscordClient
+  /** Test seam for the shutdown budget; defaults to 1.5s under Orca's 2s cap. */
+  shutdownBudgetMs?: number
 }
 
 /** Standard host disposable returned by subscriptions and RPC registrations. */

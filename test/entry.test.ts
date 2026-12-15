@@ -651,6 +651,46 @@ function fakeDiscordClients() {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
+test('deactivate resolves within budget when Discord close hangs and host calls are unavailable', async () => {
+  const { cleanup } = createTempLogEnv('orca-presence-shutdown-')
+  const { default: activate, deactivate } = await import('../src/main')
+  const unhandled: unknown[] = []
+  const onUnhandled = (reason: unknown) => void unhandled.push(reason)
+  process.on('unhandledRejection', onUnhandled)
+  const unavailable = () => Promise.reject(Object.assign(new Error('unavailable'), { code: 'unavailable' }))
+  const orca: OrcaHost = {
+    log: () => {},
+    commands: { register: () => {} },
+    events: { on: () => {} },
+    host: {
+      has: () => true,
+      call: (method) => (method === 'settings.get' ? Promise.resolve({ settings: {} }) : unavailable())
+    }
+  }
+  await activate(orca, {
+    detect: async () => [],
+    shutdownBudgetMs: 25,
+    createClient: () => ({
+      connect: async () => {},
+      isConnected: () => true,
+      connectedPath: () => null,
+      setActivity: async () => null,
+      clearActivity: async () => null,
+      close: () => new Promise<void>(() => {}),
+      destroySocketForTest: () => {}
+    })
+  })
+  const result = await Promise.race([
+    deactivate().then(() => 'settled'),
+    wait(500).then(() => 'timeout')
+  ])
+  await wait(20)
+  process.off('unhandledRejection', onUnhandled)
+  cleanup()
+  expect(result).toBe('settled')
+  expect(unhandled).toEqual([])
+})
+
 test('deactivation cancels activation while settings are loading', async () => {
   const { default: activate, deactivate } = await import('../src/main')
   let finishSettings!: (result: unknown) => void
