@@ -691,6 +691,59 @@ test('deactivate resolves within budget when Discord close hangs and host calls 
   expect(unhandled).toEqual([])
 })
 
+test('host event handlers absorb unavailable rejections without unhandled rejections', async () => {
+  const { cleanup } = createTempLogEnv('orca-presence-events-')
+  const { default: activate, deactivate } = await import('../src/main')
+  const eventHandlers = new Map<string, (payload?: unknown) => Promise<void> | void>()
+  const hostLines: string[] = []
+  const unhandled: unknown[] = []
+  const onUnhandled = (reason: unknown) => void unhandled.push(reason)
+  process.on('unhandledRejection', onUnhandled)
+  const unavailable = () => Promise.reject(Object.assign(new Error('unavailable'), { code: 'unavailable' }))
+  const orca: OrcaHost = {
+    log: (message) => void hostLines.push(message),
+    commands: { register: () => {} },
+    events: { on: (event, handler) => void eventHandlers.set(event, handler) },
+    host: {
+      has: () => true,
+      call: (method) => (method === 'settings.get' ? Promise.resolve({ settings: {} }) : unavailable())
+    }
+  }
+  await activate(orca, {
+    detect: async () => [],
+    shutdownBudgetMs: 25,
+    createClient: () => ({
+      connect: async () => {},
+      isConnected: () => {
+        throw Object.assign(new Error('unavailable'), { code: 'unavailable' })
+      },
+      connectedPath: () => null,
+      setActivity: async () => null,
+      clearActivity: async () => null,
+      close: async () => {},
+      destroySocketForTest: () => {}
+    })
+  })
+  eventHandlers.get('agent.status.changed')?.({
+    workspaceId: 'wt',
+    paneKey: 'a',
+    terminalId: 't1',
+    state: 'working',
+    receivedAt: Date.now()
+  })
+  eventHandlers.get('workspace.removed')?.({ workspaceId: 'wt' })
+  eventHandlers.get('workspace.changed')?.({
+    context: { workspaceId: 'wt', branch: 'main', displayName: 'orca', terminals: [] }
+  })
+  await wait(50)
+  await deactivate()
+  await wait(20)
+  process.off('unhandledRejection', onUnhandled)
+  cleanup()
+  expect(unhandled).toEqual([])
+  expect(hostLines.filter((line) => line.includes('event_failed')).length).toBe(3)
+})
+
 test('deactivation cancels activation while settings are loading', async () => {
   const { default: activate, deactivate } = await import('../src/main')
   let finishSettings!: (result: unknown) => void

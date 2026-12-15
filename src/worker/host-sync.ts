@@ -298,14 +298,27 @@ export function registerHostEvents(
   orca: OrcaHost,
   agentTable: AgentTable,
   hostSync: HostSync,
-  refresh: RefreshFn
+  refresh: RefreshFn,
+  diagnostics: DiagnosticSink
 ): void {
-  orca.events.on('agent.status.changed', async (payload) => {
+  const onEvent = (event: string, handler: (payload?: unknown) => Promise<void>) => {
+    orca.events.on(event, async (payload) => {
+      try {
+        await handler(payload)
+      } catch (error) {
+        diagnostics.line('warn', 'event_failed', {
+          event,
+          reason: error instanceof Error ? error.message : String(error)
+        })
+      }
+    })
+  }
+  onEvent('agent.status.changed', async (payload) => {
     const parsed = parseAgentStatusPayload(payload, Date.now())
     await hostSync.ensureAgentKind(parsed?.terminalId, parsed?.workspaceListId)
     await refresh(parsed ?? undefined)
   })
-  orca.events.on('workspace.removed', async (payload) => {
+  onEvent('workspace.removed', async (payload) => {
     const removedIds = parseWorkspaceRemovedIds(payload)
     if (removedIds.length > 0) {
       agentTable.removeWorkspace(removedIds)
@@ -313,7 +326,7 @@ export function registerHostEvents(
     }
     await refresh()
   })
-  orca.events.on('workspace.changed', async (payload) => {
+  onEvent('workspace.changed', async (payload) => {
     const raw = (payload as { context?: unknown } | null | undefined)?.context
     const context = raw && typeof raw === 'object' ? (raw as WorkspaceContext) : null
     hostSync.setFocusedWorkspaceId(context?.workspaceId)

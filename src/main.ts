@@ -185,7 +185,7 @@ export default async function activate(orca: OrcaHost, deps: ActivateDeps = {}) 
     panelRpc.clear()
     await binding.stop()
   }
-  registerHostEvents(orca, agentTable, hostSync, refresh)
+  registerHostEvents(orca, agentTable, hostSync, refresh, diagnostics)
   await seedHostState(hostSync, settingsRuntime.current())
   if (disposer.isDisposed()) return
   settingsRuntime.watch((next) => binding.applySettings(next))
