@@ -34,7 +34,27 @@ export { formatStatusTransmitting, toSettingsValue, type ActivateDeps, type Orca
 /** Interval for the `workspace.readContext` keepalive & branch-check heartbeat. */
 const HEARTBEAT_MS = 90_000
 
-let activeWorker: { stop(): Promise<void> } | null = null
+/** Orca awaits `deactivate()` for up to 2s; finish inside that window. */
+export const DEACTIVATE_BUDGET_MS = 1_500
+
+let activeWorker: { stop(): Promise<void>; budgetMs: number } | null = null
+
+/** Resolve when `work` settles or after `ms`, whichever comes first. */
+function settleWithin(work: Promise<unknown>, ms: number): Promise<void> {
+  return new Promise<void>((resolve) => {
+    let settled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const finish = () => {
+      if (settled) return
+      settled = true
+      if (timer !== undefined) clearTimeout(timer)
+      resolve()
+    }
+    timer = setTimeout(finish, ms)
+    timer.unref()
+    work.then(finish, finish)
+  })
+}
 
 /**
  * Plugin entry. Loads persisted settings, wires worker modules, registers
@@ -42,7 +62,10 @@ let activeWorker: { stop(): Promise<void> } | null = null
  */
 export default async function activate(orca: OrcaHost, deps: ActivateDeps = {}) {
   const disposer = createDisposer()
-  const worker = { stop: async () => disposer.disposeAll() }
+  const worker = {
+    stop: async () => disposer.disposeAll(),
+    budgetMs: deps.shutdownBudgetMs ?? DEACTIVATE_BUDGET_MS
+  }
   activeWorker = worker
   const settingsRuntime = await createSettingsRuntime({ orca, disposer })
   if (disposer.isDisposed()) return
@@ -132,7 +155,12 @@ export default async function activate(orca: OrcaHost, deps: ActivateDeps = {}) 
     },
     publishStatusBar
   })
-  pushAgentRefresh = () => void refresh()
+  pushAgentRefresh = () =>
+    void refresh().catch((error) =>
+      diagnostics.line('warn', 'agent_refresh_failed', {
+        reason: error instanceof Error ? error.message : String(error)
+      })
+    )
 
   const persist = (nextSettings: PresenceSettings) =>
     settingsRuntime.persist(nextSettings, (next) => binding.applySettings(next))
@@ -157,12 +185,19 @@ export default async function activate(orca: OrcaHost, deps: ActivateDeps = {}) 
     panelRpc.clear()
     await binding.stop()
   }
-  registerHostEvents(orca, agentTable, hostSync, refresh)
+  registerHostEvents(orca, agentTable, hostSync, refresh, diagnostics)
   await seedHostState(hostSync, settingsRuntime.current())
   if (disposer.isDisposed()) return
   settingsRuntime.watch((next) => binding.applySettings(next))
   disposer.setInterval(() => {
-    void binding.redetect().then(() => refresh(undefined, { force: true }))
+    void binding
+      .redetect()
+      .then(() => refresh(undefined, { force: true }))
+      .catch((error) =>
+        diagnostics.line('warn', 'heartbeat_failed', {
+          reason: error instanceof Error ? error.message : String(error)
+        })
+      )
   }, HEARTBEAT_MS)
 
   // Why: fire-and-forget so activate returns well inside the 10s worker timeout.
@@ -170,6 +205,11 @@ export default async function activate(orca: OrcaHost, deps: ActivateDeps = {}) 
     .redetect(true)
     .then(() => refresh(undefined, { startup: true }))
     .then(() => panelRpc.publish('immediate'))
+    .catch((error) =>
+      diagnostics.line('warn', 'startup_failed', {
+        reason: error instanceof Error ? error.message : String(error)
+      })
+    )
 }
 
 /**
@@ -179,5 +219,6 @@ export default async function activate(orca: OrcaHost, deps: ActivateDeps = {}) 
 export async function deactivate() {
   const worker = activeWorker
   activeWorker = null
-  await worker?.stop()
+  if (!worker) return
+  await settleWithin(worker.stop(), worker.budgetMs)
 }

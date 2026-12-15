@@ -167,7 +167,7 @@ export async function createSettingsRuntime({
             if (!settingsEqual(next, settings)) {
               await onExternalChange(next)
             }
-          })()
+          })().catch(() => {})
         }, debounceMs)
       })
       disposer.add(subscription)

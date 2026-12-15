@@ -58,6 +58,7 @@ test('manifest identity is jondmarien.discord-presence on manifest v2', () => {
         title: string
         icon?: string | { path: string; viewBox?: string; mode?: 'stroke' | 'fill' }
         entry: string
+        whenHidden?: string
       }>
       commands: Array<{ id: string; title: string }>
       events: Array<{ on: string }>
@@ -67,7 +68,7 @@ test('manifest identity is jondmarien.discord-presence on manifest v2', () => {
   expect('publisher' in manifest).toBe(false)
   expect(manifest.manifestVersion).toBe(2)
   expect(manifest.execution).toBe('trusted-worker')
-  expect(manifest.engines.orca).toBe('>=1.4.278')
+  expect(manifest.engines.orca).toBe('>=1.4.310')
   expect(manifest.license).toBe('MIT')
   expect(manifest.name).toBe('Rich Presence for Discord')
   expect(manifest.id).toBe('discord-presence')
@@ -96,6 +97,7 @@ test('manifest identity is jondmarien.discord-presence on manifest v2', () => {
   expect(panel.id).toBe('presence')
   expect(panel.title).toBe('Rich Presence')
   expect(panel.entry).toBe('panel/index.html')
+  expect(panel.whenHidden).toBe('keep')
   expect(typeof panel.icon).toBe('object')
   const icon = panel.icon as { path: string; viewBox?: string; mode?: 'stroke' | 'fill' }
   expect(icon.path.startsWith('M')).toBe(true)
@@ -648,6 +650,99 @@ function fakeDiscordClients() {
 }
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+test('deactivate resolves within budget when Discord close hangs and host calls are unavailable', async () => {
+  const { cleanup } = createTempLogEnv('orca-presence-shutdown-')
+  const { default: activate, deactivate } = await import('../src/main')
+  const unhandled: unknown[] = []
+  const onUnhandled = (reason: unknown) => void unhandled.push(reason)
+  process.on('unhandledRejection', onUnhandled)
+  const unavailable = () => Promise.reject(Object.assign(new Error('unavailable'), { code: 'unavailable' }))
+  const orca: OrcaHost = {
+    log: () => {},
+    commands: { register: () => {} },
+    events: { on: () => {} },
+    host: {
+      has: () => true,
+      call: (method) => (method === 'settings.get' ? Promise.resolve({ settings: {} }) : unavailable())
+    }
+  }
+  await activate(orca, {
+    detect: async () => [],
+    shutdownBudgetMs: 25,
+    createClient: () => ({
+      connect: async () => {},
+      isConnected: () => true,
+      connectedPath: () => null,
+      setActivity: async () => null,
+      clearActivity: async () => null,
+      close: () => new Promise<void>(() => {}),
+      destroySocketForTest: () => {}
+    })
+  })
+  const result = await Promise.race([
+    deactivate().then(() => 'settled'),
+    wait(500).then(() => 'timeout')
+  ])
+  await wait(20)
+  process.off('unhandledRejection', onUnhandled)
+  cleanup()
+  expect(result).toBe('settled')
+  expect(unhandled).toEqual([])
+})
+
+test('host event handlers absorb unavailable rejections without unhandled rejections', async () => {
+  const { cleanup } = createTempLogEnv('orca-presence-events-')
+  const { default: activate, deactivate } = await import('../src/main')
+  const eventHandlers = new Map<string, (payload?: unknown) => Promise<void> | void>()
+  const hostLines: string[] = []
+  const unhandled: unknown[] = []
+  const onUnhandled = (reason: unknown) => void unhandled.push(reason)
+  process.on('unhandledRejection', onUnhandled)
+  const unavailable = () => Promise.reject(Object.assign(new Error('unavailable'), { code: 'unavailable' }))
+  const orca: OrcaHost = {
+    log: (message) => void hostLines.push(message),
+    commands: { register: () => {} },
+    events: { on: (event, handler) => void eventHandlers.set(event, handler) },
+    host: {
+      has: () => true,
+      call: (method) => (method === 'settings.get' ? Promise.resolve({ settings: {} }) : unavailable())
+    }
+  }
+  await activate(orca, {
+    detect: async () => [],
+    shutdownBudgetMs: 25,
+    createClient: () => ({
+      connect: async () => {},
+      isConnected: () => {
+        throw Object.assign(new Error('unavailable'), { code: 'unavailable' })
+      },
+      connectedPath: () => null,
+      setActivity: async () => null,
+      clearActivity: async () => null,
+      close: async () => {},
+      destroySocketForTest: () => {}
+    })
+  })
+  eventHandlers.get('agent.status.changed')?.({
+    workspaceId: 'wt',
+    paneKey: 'a',
+    terminalId: 't1',
+    state: 'working',
+    receivedAt: Date.now()
+  })
+  eventHandlers.get('workspace.removed')?.({ workspaceId: 'wt' })
+  eventHandlers.get('workspace.changed')?.({
+    context: { workspaceId: 'wt', branch: 'main', displayName: 'orca', terminals: [] }
+  })
+  await wait(50)
+  await deactivate()
+  await wait(20)
+  process.off('unhandledRejection', onUnhandled)
+  cleanup()
+  expect(unhandled).toEqual([])
+  expect(hostLines.filter((line) => line.includes('event_failed')).length).toBe(3)
+})
 
 test('deactivation cancels activation while settings are loading', async () => {
   const { default: activate, deactivate } = await import('../src/main')

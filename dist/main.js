@@ -2829,13 +2829,25 @@ function createHostSync({
     }
   };
 }
-function registerHostEvents(orca, agentTable, hostSync, refresh) {
-  orca.events.on("agent.status.changed", async (payload) => {
+function registerHostEvents(orca, agentTable, hostSync, refresh, diagnostics) {
+  const onEvent = (event, handler) => {
+    orca.events.on(event, async (payload) => {
+      try {
+        await handler(payload);
+      } catch (error) {
+        diagnostics.line("warn", "event_failed", {
+          event,
+          reason: error instanceof Error ? error.message : String(error)
+        });
+      }
+    });
+  };
+  onEvent("agent.status.changed", async (payload) => {
     const parsed = parseAgentStatusPayload(payload, Date.now());
     await hostSync.ensureAgentKind(parsed?.terminalId, parsed?.workspaceListId);
     await refresh(parsed ?? undefined);
   });
-  orca.events.on("workspace.removed", async (payload) => {
+  onEvent("workspace.removed", async (payload) => {
     const removedIds = parseWorkspaceRemovedIds(payload);
     if (removedIds.length > 0) {
       agentTable.removeWorkspace(removedIds);
@@ -2843,7 +2855,7 @@ function registerHostEvents(orca, agentTable, hostSync, refresh) {
     }
     await refresh();
   });
-  orca.events.on("workspace.changed", async (payload) => {
+  onEvent("workspace.changed", async (payload) => {
     const raw = payload?.context;
     const context = raw && typeof raw === "object" ? raw : null;
     hostSync.setFocusedWorkspaceId(context?.workspaceId);
@@ -3515,7 +3527,7 @@ async function createSettingsRuntime({
             if (!settingsEqual(next, settings)) {
               await onExternalChange(next);
             }
-          })();
+          })().catch(() => {});
         }, debounceMs);
       });
       disposer.add(subscription);
@@ -3525,10 +3537,31 @@ async function createSettingsRuntime({
 
 // src/main.ts
 var HEARTBEAT_MS = 90000;
+var DEACTIVATE_BUDGET_MS = 1500;
 var activeWorker = null;
+function settleWithin(work, ms) {
+  return new Promise((resolve) => {
+    let settled = false;
+    let timer;
+    const finish = () => {
+      if (settled)
+        return;
+      settled = true;
+      if (timer !== undefined)
+        clearTimeout(timer);
+      resolve();
+    };
+    timer = setTimeout(finish, ms);
+    timer.unref();
+    work.then(finish, finish);
+  });
+}
 async function activate(orca, deps = {}) {
   const disposer = createDisposer();
-  const worker = { stop: async () => disposer.disposeAll() };
+  const worker = {
+    stop: async () => disposer.disposeAll(),
+    budgetMs: deps.shutdownBudgetMs ?? DEACTIVATE_BUDGET_MS
+  };
   activeWorker = worker;
   const settingsRuntime = await createSettingsRuntime({ orca, disposer });
   if (disposer.isDisposed())
@@ -3609,7 +3642,9 @@ async function activate(orca, deps = {}) {
     },
     publishStatusBar
   });
-  pushAgentRefresh = () => void refresh();
+  pushAgentRefresh = () => void refresh().catch((error) => diagnostics.line("warn", "agent_refresh_failed", {
+    reason: error instanceof Error ? error.message : String(error)
+  }));
   const persist = (nextSettings) => settingsRuntime.persist(nextSettings, (next) => binding.applySettings(next));
   const paletteHandlers = registerCommands({
     orca,
@@ -3631,22 +3666,29 @@ async function activate(orca, deps = {}) {
     panelRpc.clear();
     await binding.stop();
   };
-  registerHostEvents(orca, agentTable, hostSync, refresh);
+  registerHostEvents(orca, agentTable, hostSync, refresh, diagnostics);
   await seedHostState(hostSync, settingsRuntime.current());
   if (disposer.isDisposed())
     return;
   settingsRuntime.watch((next) => binding.applySettings(next));
   disposer.setInterval(() => {
-    binding.redetect().then(() => refresh(undefined, { force: true }));
+    binding.redetect().then(() => refresh(undefined, { force: true })).catch((error) => diagnostics.line("warn", "heartbeat_failed", {
+      reason: error instanceof Error ? error.message : String(error)
+    }));
   }, HEARTBEAT_MS);
-  binding.redetect(true).then(() => refresh(undefined, { startup: true })).then(() => panelRpc.publish("immediate"));
+  binding.redetect(true).then(() => refresh(undefined, { startup: true })).then(() => panelRpc.publish("immediate")).catch((error) => diagnostics.line("warn", "startup_failed", {
+    reason: error instanceof Error ? error.message : String(error)
+  }));
 }
 async function deactivate() {
   const worker = activeWorker;
   activeWorker = null;
-  await worker?.stop();
+  if (!worker)
+    return;
+  await settleWithin(worker.stop(), worker.budgetMs);
 }
 export {
+  DEACTIVATE_BUDGET_MS,
   deactivate,
   activate as default,
   formatStatusTransmitting,

@@ -158,7 +158,7 @@ Text fields are clamped to 128 characters. See [privacy.md](privacy.md) for whic
 
 - **Authoring / CI:** Bun (`bun install`, `bun test`, `bun run typecheck`, `bun run build`).
 - **Runtime:** Node/Electron plugin worker. `dist/main.js` must stay free of `Bun.file` / `Bun.spawn`.
-- **Identity:** install id `jondmarien.discord-presence` (manifest `id: discord-presence`, no `publisher`; the host derives it from the repo owner). Manifest v2, `execution: trusted-worker`, `engines.orca >= 1.4.278`. Settings are declared in `contributes.settings`.
+- **Identity:** install id `jondmarien.discord-presence` (manifest `id: discord-presence`, no `publisher`; the host derives it from the repo owner). Manifest v2, `execution: trusted-worker`, `engines.orca >= 1.4.310`. Settings are declared in `contributes.settings`.
 - **Capabilities:** `workspace:read`, `workspace:write`, `agent:read`, `history:read`, `storage:own`, `settings:own`, `secrets:own`, `notifications:show`.
 - **Logs:** state-dir file under `jondmarien-discord-presence/plugin.log` (override `ORCA_PRESENCE_LOG_FILE`). `ORCA_PRESENCE_DISCORD_IPC` overrides the Discord IPC path.
 - **Companion:** runs from source with `bun run companion` (or `bun run start` in `companion/`) on Linux, macOS, or Windows. A compiled binary (`bun run companion:compile`) is optional, local only, and never committed. Zero extra production dependencies; Node `http` + shared IPC modules.
