@@ -2,6 +2,16 @@
 
 All notable changes to this plugin. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- Target Orca `>=1.4.310` and set the panel's `whenHidden` to `keep` so scroll position and inputs survive switching sidebar tabs.
+
+### Fixed
+
+- Bound `deactivate()` to 1.5 seconds and swallow `unavailable` host rejections during shutdown so a stalled Discord or crashed Orca main process cannot leave the worker stuck.
+
 ## [1.2.1] - 2026-11-26
 
 ### Highlights
