@@ -3630,7 +3630,9 @@ async function activate(orca, deps = {}) {
     },
     publishStatusBar
   });
-  pushAgentRefresh = () => void refresh();
+  pushAgentRefresh = () => void refresh().catch((error) => diagnostics.line("warn", "agent_refresh_failed", {
+    reason: error instanceof Error ? error.message : String(error)
+  }));
   const persist = (nextSettings) => settingsRuntime.persist(nextSettings, (next) => binding.applySettings(next));
   const paletteHandlers = registerCommands({
     orca,
@@ -3658,7 +3660,9 @@ async function activate(orca, deps = {}) {
     return;
   settingsRuntime.watch((next) => binding.applySettings(next));
   disposer.setInterval(() => {
-    binding.redetect().then(() => refresh(undefined, { force: true }));
+    binding.redetect().then(() => refresh(undefined, { force: true })).catch((error) => diagnostics.line("warn", "heartbeat_failed", {
+      reason: error instanceof Error ? error.message : String(error)
+    }));
   }, HEARTBEAT_MS);
   binding.redetect(true).then(() => refresh(undefined, { startup: true })).then(() => panelRpc.publish("immediate")).catch((error) => diagnostics.line("warn", "startup_failed", {
     reason: error instanceof Error ? error.message : String(error)

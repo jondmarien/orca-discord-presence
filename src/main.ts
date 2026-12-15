@@ -155,7 +155,12 @@ export default async function activate(orca: OrcaHost, deps: ActivateDeps = {}) 
     },
     publishStatusBar
   })
-  pushAgentRefresh = () => void refresh()
+  pushAgentRefresh = () =>
+    void refresh().catch((error) =>
+      diagnostics.line('warn', 'agent_refresh_failed', {
+        reason: error instanceof Error ? error.message : String(error)
+      })
+    )
 
   const persist = (nextSettings: PresenceSettings) =>
     settingsRuntime.persist(nextSettings, (next) => binding.applySettings(next))
@@ -185,7 +190,14 @@ export default async function activate(orca: OrcaHost, deps: ActivateDeps = {}) 
   if (disposer.isDisposed()) return
   settingsRuntime.watch((next) => binding.applySettings(next))
   disposer.setInterval(() => {
-    void binding.redetect().then(() => refresh(undefined, { force: true }))
+    void binding
+      .redetect()
+      .then(() => refresh(undefined, { force: true }))
+      .catch((error) =>
+        diagnostics.line('warn', 'heartbeat_failed', {
+          reason: error instanceof Error ? error.message : String(error)
+        })
+      )
   }, HEARTBEAT_MS)
 
   // Why: fire-and-forget so activate returns well inside the 10s worker timeout.
